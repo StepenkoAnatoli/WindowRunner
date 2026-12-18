@@ -181,3 +181,19 @@ table.usage th { color: var(--muted); font-weight: 600; }
   .provider-form { max-width: 100%; }
 }
 
+
+
+/* Approval review stays legible at high zoom and in dark mode. */
+.card.approval { min-inline-size: 0; overflow-wrap: anywhere; border-inline-start: 4px solid var(--primary); }
+.card.approval pre.diff { font-size: .875rem; line-height: 1.6; tab-size: 4; white-space: pre; overflow-wrap: normal; }
+.card.approval button { min-height: 40px; white-space: normal; }
+@media (prefers-color-scheme: dark) {
+  pre.diff .del { color: #ffaaa4; background: #411f27; }
+  pre.diff .add { color: #95e8bc; background: #11362d; }
+  .card.approval { border-inline-start-color: #92b2ff; }
+}
+@media (forced-colors: active) {
+  .card.approval { border-inline-start-color: Highlight; }
+  pre.diff .del { text-decoration: line-through; }
+  pre.diff .add { text-decoration: underline; }
+}
