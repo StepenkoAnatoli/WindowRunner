@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SETUP = "Setup-WindowRunner.cmd";
 const START = "Start-WindowRunner.cmd";
-const READY_RE = /windows-runner listening on (http:\/\/\S+)/;
+import { launcherBanner } from "./launcher-banner.mjs";
 /** Generous only because a cold start rebuilds dist/ when it is stale. */
 const START_TIMEOUT_MS = 60_000;
 
@@ -74,23 +74,22 @@ async function runStart() {
     stdio: ["ignore", "pipe", "pipe"],
   });
 
-  let output = "";
+  let stdout = "";
   const failures = [];
   const ready = await new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), START_TIMEOUT_MS);
     const onData = (chunk) => {
-      output += chunk.toString();
-      const match = READY_RE.exec(output);
-      if (match) {
+      stdout += chunk.toString();
+      const address = launcherBanner(stdout);
+      if (address) {
         clearTimeout(timer);
         child.stdout.off("data", onData);
-        resolve(match[1]);
+        resolve(address);
       }
     };
     child.stdout.on("data", onData);
-    child.stderr.on("data", (chunk) => {
-      output += chunk.toString();
-    });
+    // Drain stderr separately so diagnostics cannot break a partial stdout line.
+    child.stderr.resume();
     child.on("exit", (code) => {
       clearTimeout(timer);
       resolve(code === 0 ? null : `__exited:${code}`);
@@ -99,11 +98,10 @@ async function runStart() {
 
   try {
     if (ready === null) {
-      failures.push(`the ready line never appeared within ${START_TIMEOUT_MS / 1000}s`);
+      failures.push(`the complete listening and UI banner never appeared within ${START_TIMEOUT_MS / 1000}s`);
     } else if (typeof ready === "string" && ready.startsWith("__exited:")) {
       failures.push(`the wrapper exited early (${ready.slice("__exited:".length)}) before the app was ready`);
     } else {
-      if (!/ui:\s+http:\/\/\S+/.test(output)) failures.push("the banner did not print the ui: address");
       const response = await fetch(`${ready}/healthz`);
       if (response.status !== 200) failures.push(`/healthz answered ${response.status} (expected 200)`);
       else console.log(`  ✓ ${ready}/healthz answered 200 through ${START}`);
@@ -112,6 +110,8 @@ async function runStart() {
     killTree(child);
     await new Promise((resolve) => setTimeout(resolve, 750)); // let taskkill finish
   }
+  // Never include the generated credentials or UI fragment in CI logs.
+  const output = `Wrapper stdout: ${stdout.length} characters, listening line: ${stdout.includes("windows-runner listening on ")}, UI line: ${stdout.includes("ui:")}`;
   return { failures, output };
 }
 
